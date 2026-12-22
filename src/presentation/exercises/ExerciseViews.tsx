@@ -1,6 +1,6 @@
 import { useAtomValue } from 'jotai';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   LinearTransition,
@@ -15,6 +15,7 @@ import Animated, {
 import type { Character } from '@/domain/characters/character';
 import { tokenizeSentence, type Exercise, type ExerciseAnswer } from '@/domain/curriculum/exercises';
 import type { VocabularyItem } from '@/domain/curriculum/types';
+import { spokenLetter } from '@/domain/learning/narration';
 import { contentAtom } from '@/state/core';
 
 import { EmojiArt } from '../art/EmojiArt';
@@ -23,8 +24,11 @@ import { AppText, BigButton, Card } from '../components/ui';
 import { useCalm } from '../hooks/use-calm';
 import { useExerciseIntro } from '../hooks/use-exercise-intro';
 import { useSpeak } from '../hooks/use-speak';
+import { useSpellOut } from '../hooks/use-spell-out';
+import type { StringKey } from '../i18n/strings';
 import { useT } from '../i18n/use-t';
-import { colors, radii, spacing } from '../theme/tokens';
+import { colors, radii, spacing, tint } from '../theme/tokens';
+import { Instruction } from './Instruction';
 import { LyricGapView, SongView } from './SongViews';
 import { SpeakView, StoryPageView } from './SpeakAndStoryViews';
 
@@ -75,14 +79,6 @@ function useWords(ids: readonly string[]): VocabularyItem[] {
   );
 }
 
-function Instruction({ text }: { text: string }) {
-  return (
-    <AppText variant="heading" center style={styles.instruction} accessibilityRole="header">
-      {text}
-    </AppText>
-  );
-}
-
 /**
  * The one skeleton every exercise shares: the instruction on top, the content
  * below it, and the main action pinned at the bottom (where the feedback sheet
@@ -91,33 +87,38 @@ function Instruction({ text }: { text: string }) {
  */
 function ExerciseLayout({
   instruction,
+  guide,
   children,
   footer,
   centered = false,
 }: {
-  instruction: string;
+  instruction: StringKey;
+  guide?: Character;
   children: ReactNode;
   footer?: ReactNode;
   centered?: boolean;
 }) {
   return (
     <View style={styles.layout}>
-      <Instruction text={instruction} />
+      <Instruction k={instruction} guide={guide} />
       <View style={[styles.layoutBody, centered && styles.layoutCentered]}>{children}</View>
       {footer ? <View style={styles.layoutFooter}>{footer}</View> : null}
     </View>
   );
 }
 
-/** A big speaker and a slow "turtle" replay next to it. */
-function ListenButtons({ text, size = 96 }: { text: string; size?: number }) {
+/**
+ * A big speaker and a slow "turtle" replay next to it. `onSlow` replaces the
+ * slow replay (the spelling exercise spells the word instead).
+ */
+function ListenButtons({ text, size = 96, onSlow }: { text: string; size?: number; onSlow?: () => void }) {
   const { t } = useT();
   const { english, englishSlow } = useSpeak();
   return (
     <View style={styles.listenRow}>
       <SpeakerButton onPress={() => english(text)} size={size} label={t('tapToListen')} testID="speaker" />
       <SpeakerButton
-        onPress={() => englishSlow(text)}
+        onPress={onSlow ?? (() => englishSlow(text))}
         size={Math.round(size * 0.6)}
         icon="🐢"
         tone={colors.successSoft}
@@ -128,8 +129,21 @@ function ListenButtons({ text, size = 96 }: { text: string; size?: number }) {
   );
 }
 
-/** A big emoji picture that breathes gently, so the eye lands on it. */
-function BigPicture({ emoji, size = 160 }: { emoji: string; size?: number }) {
+/**
+ * A big emoji picture that breathes gently, so the eye lands on it. With
+ * `onPress` it says its word when tapped.
+ */
+function BigPicture({
+  emoji,
+  size = 160,
+  onPress,
+  label,
+}: {
+  emoji: string;
+  size?: number;
+  onPress?: () => void;
+  label?: string;
+}) {
   const calm = useCalm();
   const lift = useSharedValue(0);
   useEffect(() => {
@@ -143,12 +157,24 @@ function BigPicture({ emoji, size = 160 }: { emoji: string; size?: number }) {
     );
   }, [calm, lift]);
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: -6 * lift.value }, { scale: 1 + 0.03 * lift.value }] }));
-  return (
+  const picture = (
     <Animated.View entering={calm ? undefined : ZoomIn.springify().damping(11)} style={[styles.bigPicture, { width: size, height: size }]}>
       <Animated.View style={style}>
         <EmojiArt emoji={emoji} size={Math.round(size * 0.72)} />
       </Animated.View>
     </Animated.View>
+  );
+  if (!onPress) return picture;
+  return (
+    <Pressable
+      testID="big-picture"
+      accessibilityRole="button"
+      accessibilityLabel={label ?? emoji}
+      onPress={onPress}
+      style={({ pressed }) => pressed && styles.pressed}
+    >
+      {picture}
+    </Pressable>
   );
 }
 
@@ -166,11 +192,12 @@ function LearnCardView({ exercise, onAnswer, introduce, guide, locked }: Exercis
   const { english } = useSpeak();
   const calm = useCalm();
   const [word] = useWords(exercise.kind === 'learn-card' ? [exercise.wordId] : []);
-  useExerciseIntro(exercise.id, introduce, t('instrLearn'), guide, () => word && english(word.en));
+  useExerciseIntro(exercise.id, introduce, 'instrLearn', guide, () => word && english(word.en));
   if (!word) return null;
   return (
     <ExerciseLayout
-      instruction={t('instrLearn')}
+      instruction="instrLearn"
+      guide={guide}
       centered
       footer={
         <BigButton label={t('next')} onPress={() => onAnswer({ kind: 'seen' })} disabled={locked} tone="primary" testID="learn-next" />
@@ -178,10 +205,12 @@ function LearnCardView({ exercise, onAnswer, introduce, guide, locked }: Exercis
     >
       <Animated.View entering={calm ? undefined : ZoomIn.springify().damping(20).stiffness(180)} style={styles.learnCardWrap}>
         <Card style={styles.learnCard}>
-          <BigPicture emoji={word.emoji} size={150} />
-          <AppText variant="hero" center color={colors.primary}>
-            {word.en}
-          </AppText>
+          <BigPicture emoji={word.emoji} size={150} label={word.en} onPress={() => english(word.en)} />
+          <Pressable testID="learn-word" accessibilityRole="button" accessibilityLabel={word.en} onPress={() => english(word.en)}>
+            <AppText variant="hero" center color={colors.primary}>
+              {word.en}
+            </AppText>
+          </Pressable>
           <AppText variant="heading" center color={colors.inkSoft}>
             {l(word.meaning)}
           </AppText>
@@ -195,17 +224,16 @@ function LearnCardView({ exercise, onAnswer, introduce, guide, locked }: Exercis
 /* ---------------------------------------------------------- Listen pick */
 
 function ListenPickView({ exercise, onAnswer, locked, introduce, guide }: ExerciseViewProps) {
-  const { t } = useT();
   const { english } = useSpeak();
   const ex = exercise.kind === 'listen-pick-picture' ? exercise : null;
   const options = useWords(ex?.optionIds ?? []);
   const answer = options.find((o) => o.id === ex?.answerId);
   const [chosen, setChosen] = useState<string | null>(null);
-  useExerciseIntro(exercise.id, introduce, t('instrListen'), guide, () => answer && english(answer.en));
+  useExerciseIntro(exercise.id, introduce, 'instrListen', guide, () => answer && english(answer.en));
   if (!ex || !answer) return null;
   const four = options.length === 4;
   return (
-    <ExerciseLayout instruction={t('instrListen')}>
+    <ExerciseLayout instruction="instrListen" guide={guide}>
       <ListenButtons text={answer.en} size={112} />
       <View style={styles.grid}>
         {options.map((option) => (
@@ -221,6 +249,8 @@ function ListenPickView({ exercise, onAnswer, locked, introduce, guide }: Exerci
               locked
                 ? undefined
                 : () => {
+                    // Say the picture's word, then the feedback follows it.
+                    english(option.en);
                     setChosen(option.id);
                     onAnswer({ kind: 'pick', optionId: option.id });
                   }
@@ -235,16 +265,17 @@ function ListenPickView({ exercise, onAnswer, locked, introduce, guide }: Exerci
 /* --------------------------------------------------------- Picture pick */
 
 function PicturePickView({ exercise, onAnswer, locked, introduce, guide }: ExerciseViewProps) {
-  const { t } = useT();
+  const { english } = useSpeak();
   const ex = exercise.kind === 'picture-pick-word' ? exercise : null;
   const options = useWords(ex?.optionIds ?? []);
   const answer = options.find((o) => o.id === ex?.answerId);
   const [chosen, setChosen] = useState<string | null>(null);
-  useExerciseIntro(exercise.id, introduce, t('instrPicture'), guide);
+  useExerciseIntro(exercise.id, introduce, 'instrPicture', guide);
   if (!ex || !answer) return null;
   return (
-    <ExerciseLayout instruction={t('instrPicture')}>
-      <BigPicture emoji={answer.emoji} size={170} />
+    <ExerciseLayout instruction="instrPicture" guide={guide}>
+      {/* The picture's name is the answer, so it only speaks once answered. */}
+      <BigPicture emoji={answer.emoji} size={170} label={answer.en} onPress={locked ? () => english(answer.en) : undefined} />
       <View style={styles.list}>
         {options.map((option) => (
           <Tile
@@ -258,6 +289,7 @@ function PicturePickView({ exercise, onAnswer, locked, introduce, guide }: Exerc
               locked
                 ? undefined
                 : () => {
+                    english(option.en);
                     setChosen(option.id);
                     onAnswer({ kind: 'pick', optionId: option.id });
                   }
@@ -272,13 +304,12 @@ function PicturePickView({ exercise, onAnswer, locked, introduce, guide }: Exerc
 /* ----------------------------------------------------------- True/false */
 
 function TrueFalseView({ exercise, onAnswer, locked, introduce, guide }: ExerciseViewProps) {
-  const { t } = useT();
   const { english } = useSpeak();
   const ex = exercise.kind === 'true-false' ? exercise : null;
   const [spoken, shown] = useWords(ex ? [ex.spokenWordId, ex.shownWordId] : []);
   const shownWord = ex && ex.spokenWordId === ex.shownWordId ? spoken : shown;
   const [chosen, setChosen] = useState<boolean | null>(null);
-  useExerciseIntro(exercise.id, introduce, t('instrTrueFalse'), guide, () => spoken && english(spoken.en));
+  useExerciseIntro(exercise.id, introduce, 'instrTrueFalse', guide, () => spoken && english(spoken.en));
   if (!ex || !spoken || !shownWord) return null;
   const truth = ex.spokenWordId === ex.shownWordId;
   const stateFor = (value: boolean): TileState => {
@@ -287,10 +318,16 @@ function TrueFalseView({ exercise, onAnswer, locked, introduce, guide }: Exercis
     return chosen === value ? 'wrong' : 'disabled';
   };
   return (
-    <ExerciseLayout instruction={t('instrTrueFalse')}>
+    <ExerciseLayout instruction="instrTrueFalse" guide={guide}>
       <View style={styles.row}>
         <ListenButtons text={spoken.en} size={84} />
-        <BigPicture emoji={shownWord.emoji} size={150} />
+        {/* Naming the picture would answer the question, so it speaks once answered. */}
+        <BigPicture
+          emoji={shownWord.emoji}
+          size={150}
+          label={shownWord.en}
+          onPress={locked ? () => english(shownWord.en) : undefined}
+        />
       </View>
       <View style={styles.grid}>
         {[true, false].map((value) => (
@@ -306,6 +343,7 @@ function TrueFalseView({ exercise, onAnswer, locked, introduce, guide }: Exercis
               locked
                 ? undefined
                 : () => {
+                    english(value ? 'Yes!' : 'No!');
                     setChosen(value);
                     onAnswer({ kind: 'bool', value });
                   }
@@ -320,7 +358,6 @@ function TrueFalseView({ exercise, onAnswer, locked, introduce, guide }: Exercis
 /* ----------------------------------------------------------- Match pairs */
 
 function MatchPairsView({ exercise, onAnswer, locked, introduce, guide }: ExerciseViewProps) {
-  const { t } = useT();
   const { english } = useSpeak();
   const ex = exercise.kind === 'match-pairs' ? exercise : null;
   const words = useWords(ex?.wordIds ?? []);
@@ -335,11 +372,17 @@ function MatchPairsView({ exercise, onAnswer, locked, introduce, guide }: Exerci
   const [wrongPair, setWrongPair] = useState<readonly string[] | null>(null);
   const [mistakes, setMistakes] = useState(0);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  useExerciseIntro(exercise.id, introduce, t('instrMatch'), guide);
+  useExerciseIntro(exercise.id, introduce, 'instrMatch', guide);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
-  /** Matching happens in the tap handler: a pair is checked as soon as both sides are chosen. */
+  /**
+   * Matching happens in the tap handler: a pair is checked as soon as both
+   * sides are chosen. Every tap says its word, the picture's and the label's
+   * alike, so a child who can't read yet hears both halves of the pair.
+   */
   const select = (side: 0 | 1, id: string) => {
+    const tapped = words.find((w) => w.id === id);
+    if (tapped) english(tapped.en);
     const nextLeft = side === 0 ? id : left;
     const nextRight = side === 1 ? id : rightSel;
     if (!nextLeft || !nextRight) {
@@ -348,8 +391,6 @@ function MatchPairsView({ exercise, onAnswer, locked, introduce, guide }: Exerci
       return;
     }
     if (nextLeft === nextRight) {
-      const word = words.find((w) => w.id === nextLeft);
-      if (word) english(word.en);
       const next = [...matched, nextLeft];
       setMatched(next);
       setLeft(null);
@@ -380,7 +421,7 @@ function MatchPairsView({ exercise, onAnswer, locked, introduce, guide }: Exerci
   if (!ex) return null;
   const disabled = locked || wrongPair !== null;
   return (
-    <ExerciseLayout instruction={t('instrMatch')}>
+    <ExerciseLayout instruction="instrMatch" guide={guide}>
       <View style={styles.matchColumns}>
         <View style={styles.matchColumn}>
           {words.map((w) => (
@@ -417,11 +458,12 @@ function MatchPairsView({ exercise, onAnswer, locked, introduce, guide }: Exerci
 function SpellWordView({ exercise, onAnswer, locked, introduce, guide }: ExerciseViewProps) {
   const { t } = useT();
   const { english } = useSpeak();
+  const { spell, spelling, cancel } = useSpellOut();
   const calm = useCalm();
   const ex = exercise.kind === 'spell-word' ? exercise : null;
   const [word] = useWords(ex ? [ex.wordId] : []);
   const [placed, setPlaced] = useState<readonly number[]>([]);
-  useExerciseIntro(exercise.id, introduce, t('instrSpell'), guide, () => word && english(word.en));
+  useExerciseIntro(exercise.id, introduce, 'instrSpell', guide, () => word && english(word.en));
   const length = word?.en.length ?? 0;
 
   useEffect(() => {
@@ -434,22 +476,38 @@ function SpellWordView({ exercise, onAnswer, locked, introduce, guide }: Exercis
   }, [placed, length, ex, locked, onAnswer]);
 
   if (!ex || !word) return null;
+  const spellIndex = spelling !== null && spelling !== 'word' ? spelling.index : null;
+  // While the 🐢 spells the word, the next free tile with the letter being said lights up too.
+  const spokenChar = spellIndex !== null ? word.en[spellIndex] : undefined;
+  const hintTile = spokenChar ? ex.letters.findIndex((letter, i) => letter === spokenChar && !placed.includes(i)) : -1;
   return (
     <ExerciseLayout
-      instruction={t('instrSpell')}
+      instruction="instrSpell"
+      guide={guide}
       footer={
-        <BigButton label={t('clear')} icon="↩️" compact tone="neutral" onPress={() => setPlaced([])} disabled={locked || placed.length === 0} />
+        <BigButton
+          label={t('clear')}
+          icon="↩️"
+          compact
+          tone="neutral"
+          onPress={() => {
+            cancel();
+            setPlaced([]);
+          }}
+          disabled={locked || placed.length === 0}
+        />
       }
     >
       <View style={styles.row}>
-        <BigPicture emoji={word.emoji} size={120} />
-        <ListenButtons text={word.en} size={76} />
+        <BigPicture emoji={word.emoji} size={120} label={word.en} onPress={() => english(word.en)} />
+        <ListenButtons text={word.en} size={76} onSlow={() => spell(word.en)} />
       </View>
       <View style={styles.slots}>
         {Array.from({ length }, (_, i) => {
           const tileIndex = placed[i];
+          const lit = spellIndex === i || spelling === 'word';
           return (
-            <View key={i} style={[styles.slot, tileIndex !== undefined && styles.slotFilled]}>
+            <View key={i} style={[styles.slot, tileIndex !== undefined && styles.slotFilled, lit && styles.slotSpoken]}>
               {tileIndex !== undefined ? (
                 <Animated.View entering={calm ? undefined : ZoomIn.springify().damping(10)}>
                   <AppText variant="title" color={colors.primary}>
@@ -468,9 +526,19 @@ function SpellWordView({ exercise, onAnswer, locked, introduce, guide }: Exercis
             testID={`letter-${i}`}
             label={letter}
             size="sm"
+            accessibilityLabel={spokenLetter(letter) ?? letter}
             state={placed.includes(i) ? 'disabled' : 'idle'}
-            style={styles.letterTile}
-            onPress={locked || placed.includes(i) || placed.length >= length ? undefined : () => setPlaced([...placed, i])}
+            style={[styles.letterTile, hintTile === i && styles.letterHint]}
+            onPress={
+              locked || placed.includes(i) || placed.length >= length
+                ? undefined
+                : () => {
+                    // Each letter says its English name as it is placed.
+                    const name = spokenLetter(letter);
+                    if (name) english(name);
+                    setPlaced([...placed, i]);
+                  }
+            }
           />
         ))}
       </View>
@@ -481,7 +549,7 @@ function SpellWordView({ exercise, onAnswer, locked, introduce, guide }: Exercis
 /* -------------------------------------------------------- Build sentence */
 
 function BuildSentenceView({ exercise, onAnswer, locked, introduce, guide }: ExerciseViewProps) {
-  const { t, l } = useT();
+  const { l } = useT();
   const { english } = useSpeak();
   const calm = useCalm();
   const content = useAtomValue(contentAtom);
@@ -489,7 +557,7 @@ function BuildSentenceView({ exercise, onAnswer, locked, introduce, guide }: Exe
   const sentence = ex ? content.sentence(ex.sentenceId) : undefined;
   const expected = useMemo(() => (sentence ? tokenizeSentence(sentence.en).length : 0), [sentence]);
   const [placed, setPlaced] = useState<readonly number[]>([]);
-  useExerciseIntro(exercise.id, introduce, t('instrSentence'), guide, () => sentence && english(sentence.en));
+  useExerciseIntro(exercise.id, introduce, 'instrSentence', guide, () => sentence && english(sentence.en));
 
   useEffect(() => {
     if (!ex || expected === 0 || placed.length !== expected || locked) return;
@@ -502,15 +570,20 @@ function BuildSentenceView({ exercise, onAnswer, locked, introduce, guide }: Exe
 
   if (!ex || !sentence) return null;
   return (
-    <ExerciseLayout instruction={t('instrSentence')}>
+    <ExerciseLayout instruction="instrSentence" guide={guide}>
       <View style={styles.row}>
         <ListenButtons text={sentence.en} size={80} />
-        <View style={styles.sentenceHint}>
+        <Pressable
+          style={styles.sentenceHint}
+          accessibilityRole="button"
+          accessibilityLabel={sentence.en}
+          onPress={() => english(sentence.en)}
+        >
           <EmojiArt emoji={sentence.emoji} size={72} />
           <AppText variant="small" color={colors.inkSoft} center>
             {l(sentence.meaning)}
           </AppText>
-        </View>
+        </Pressable>
       </View>
       <View style={styles.answerLine}>
         {placed.map((tileIndex, i) => (
@@ -525,7 +598,16 @@ function BuildSentenceView({ exercise, onAnswer, locked, introduce, guide }: Exe
               size="sm"
               state="selected"
               style={styles.chip}
-              onPress={locked ? undefined : () => setPlaced(placed.filter((_, j) => j !== i))}
+              onPress={
+                locked
+                  ? undefined
+                  : () => {
+                      // A word says itself when it goes back to the bank, too.
+                      const tile = ex.tiles[tileIndex];
+                      if (tile) english(tile);
+                      setPlaced(placed.filter((_, j) => j !== i));
+                    }
+              }
             />
           </Animated.View>
         ))}
@@ -539,7 +621,15 @@ function BuildSentenceView({ exercise, onAnswer, locked, introduce, guide }: Exe
             size="sm"
             state={placed.includes(i) ? 'disabled' : 'idle'}
             style={styles.chip}
-            onPress={locked || placed.includes(i) || placed.length >= expected ? undefined : () => setPlaced([...placed, i])}
+            onPress={
+              locked || placed.includes(i) || placed.length >= expected
+                ? undefined
+                : () => {
+                    // Each word is read aloud as the child picks it.
+                    english(tile);
+                    setPlaced([...placed, i]);
+                  }
+            }
           />
         ))}
       </View>
@@ -552,7 +642,6 @@ const styles = StyleSheet.create({
   layoutBody: { flex: 1, alignItems: 'center', justifyContent: 'flex-start', paddingTop: spacing.lg, gap: spacing.xl },
   layoutCentered: { justifyContent: 'center', paddingTop: 0 },
   layoutFooter: { alignSelf: 'stretch', paddingBottom: spacing.sm },
-  instruction: { marginTop: spacing.xs },
   listenRow: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.md },
   learnCardWrap: { alignSelf: 'stretch' },
   learnCard: { alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.lg },
@@ -582,8 +671,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   slotFilled: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+  slotSpoken: { borderColor: colors.orange, backgroundColor: tint(colors.orange, 0.82), transform: [{ scale: 1.08 }] },
   letterBank: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, justifyContent: 'center' },
   letterTile: { flexGrow: 0, flexBasis: 58, minWidth: 58 },
+  letterHint: { borderColor: colors.orange, backgroundColor: tint(colors.orange, 0.82) },
+  pressed: { opacity: 0.85, transform: [{ scale: 0.97 }] },
   sentenceHint: { flex: 1, alignItems: 'center', gap: spacing.xs },
   answerLine: {
     minHeight: 72,

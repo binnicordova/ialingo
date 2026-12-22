@@ -97,7 +97,7 @@ function LessonPlayer({ active }: { active: ActiveLesson }) {
   const submit = useSetAtom(submitAnswerAtom);
   const proceed = useSetAtom(continueLessonAtom);
   const dismissMoment = useSetAtom(dismissMomentAtom);
-  const { characterEnglish, english, englishSlow, stop } = useSpeak();
+  const { characterEnglishAfter, english, englishAfter, englishSlow, stop } = useSpeak();
   const [confirmQuit, setConfirmQuit] = useState(false);
   const [line, setLine] = useState<string | null>(null);
   /** Counters that cue the header pet's hop and the content's wobble. */
@@ -136,13 +136,14 @@ function LessonPlayer({ active }: { active: ActiveLesson }) {
       // Deterministic variety: the same exercise always gets the same line.
       const cheer = cheers[hashSeed(exercise.id) % cheers.length] ?? 'Great job!';
       setLine(cheer);
-      characterEnglish(cheer, guide);
+      // Queued: the word the child just tapped finishes first ("cat", then "Great job!").
+      characterEnglishAfter(cheer, guide);
     } else {
       const encouragements = guide?.encouragements ?? ['Almost!'];
       setLine(encouragements[hashSeed(exercise.id) % encouragements.length] ?? 'Almost!');
       const answerText = correctAnswerText(exercise, content).text;
       if (exercise.kind === 'speak-word' || exercise.kind === 'speak-sentence') setLine(t('moveOn'));
-      if (exercise.kind !== 'match-pairs') english(answerText);
+      if (exercise.kind !== 'match-pairs') englishAfter(answerText);
     }
   };
 

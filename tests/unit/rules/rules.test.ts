@@ -1,4 +1,5 @@
 import { credit, debit, ECONOMY_TUNING, lessonReward } from '@/domain/economy/economy';
+import { updateSettings } from '@/application/commands';
 import { createInitialGameState } from '@/domain/game/game-state';
 import { restoreGameState } from '@/domain/game/snapshot';
 import { createGateChallenge, gateAnswer, GATE_TUNING, verifyGate } from '@/domain/parental/gate';
@@ -6,8 +7,13 @@ import { createRng, hashSeed } from '@/domain/shared/rng';
 import { daysBetween, toDayKey } from '@/domain/shared/day';
 import {
   addUsage,
+  DEFAULT_DAILY_LIMIT_MINUTES,
   grantExtraTime,
   isLimitReached,
+  MAX_DAILY_LIMIT_MINUTES,
+  MIN_DAILY_LIMIT_MINUTES,
+  normalizeDailyLimit,
+  SCREEN_TIME_OPTIONS_MINUTES,
   secondsLeft,
 } from '@/domain/wellbeing/screen-time';
 import { TODAY, TOMORROW } from '../../helpers/fixtures';
@@ -39,7 +45,25 @@ describe('screen time', () => {
     s = grantExtraTime(s, 10, TODAY);
     expect(secondsLeft(s, 10, TODAY)).toBe(600);
     expect(isLimitReached(s, 10, TOMORROW)).toBe(false);
-    expect(secondsLeft(s, null, TODAY)).toBeNull();
+  });
+
+  it('always has a limit: old "no limit" saves get the longest option (ADR 0012)', () => {
+    expect(MAX_DAILY_LIMIT_MINUTES).toBe(Math.max(...SCREEN_TIME_OPTIONS_MINUTES));
+    expect(normalizeDailyLimit(null)).toBe(MAX_DAILY_LIMIT_MINUTES);
+    expect(normalizeDailyLimit('lots')).toBe(DEFAULT_DAILY_LIMIT_MINUTES);
+    expect(normalizeDailyLimit(Number.POSITIVE_INFINITY)).toBe(DEFAULT_DAILY_LIMIT_MINUTES);
+    expect(normalizeDailyLimit(600)).toBe(MAX_DAILY_LIMIT_MINUTES);
+    expect(normalizeDailyLimit(1)).toBe(MIN_DAILY_LIMIT_MINUTES);
+    expect(normalizeDailyLimit(45)).toBe(45);
+
+    const save = { schemaVersion: 1, onboarded: true, settings: { dailyLimitMinutes: null } };
+    expect(restoreGameState(save, TODAY, 'es')?.settings.dailyLimitMinutes).toBe(MAX_DAILY_LIMIT_MINUTES);
+    const fresh = { schemaVersion: 1, onboarded: true, settings: {} };
+    expect(restoreGameState(fresh, TODAY, 'es')?.settings.dailyLimitMinutes).toBe(DEFAULT_DAILY_LIMIT_MINUTES);
+
+    const state = createInitialGameState(TODAY, 'es');
+    expect(updateSettings(state, { dailyLimitMinutes: 999 }).state.settings.dailyLimitMinutes).toBe(MAX_DAILY_LIMIT_MINUTES);
+    expect(updateSettings(state, { soundEffects: false }).state.settings.dailyLimitMinutes).toBe(DEFAULT_DAILY_LIMIT_MINUTES);
   });
 });
 

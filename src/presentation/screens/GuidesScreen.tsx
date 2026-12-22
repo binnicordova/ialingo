@@ -16,7 +16,7 @@ import { colors, radii, shadow, spacing, tint } from '../theme/tokens';
 export function GuidesScreen() {
   const { t, l } = useT();
   const content = useAtomValue(contentAtom);
-  const { native } = useSpeak();
+  const { characterEnglish } = useSpeak();
   const [talkingId, setTalkingId] = useState<string | null>(null);
 
   return (
@@ -33,7 +33,8 @@ export function GuidesScreen() {
                 accessibilityLabel={character.name}
                 onPress={() => {
                   setTalkingId(character.id);
-                  native(l(character.greeting), character, () => setTalkingId(null));
+                  const quiet = () => setTalkingId((id) => (id === character.id ? null : id));
+                  characterEnglish(character.greeting.en, character, quiet, quiet);
                 }}
                 style={({ pressed }) => [
                   styles.card,

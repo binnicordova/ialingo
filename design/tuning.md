@@ -66,9 +66,19 @@ About 1 lesson reaches level 2, about 5 lessons level 5 (first growth), about 20
 
 ## Wellbeing (`domain/wellbeing/screen-time.ts`)
 
-- Daily limit options: 10 / 15 / 20 / 30 / 45 / 60 min or none. Default 30.
+- Daily limit options: 10 / 15 / 20 / 30 / 45 / 60 min. There is no "no limit" (ADR 0012): an old save with none restores as 60, other values are clamped to 10–60. Default 30.
 - Counted in 15-second ticks only while the app is in the foreground.
-- At 0 the bedtime screen is shown (the pet sleeps). A parent can add +10 min (resets at midnight).
+- At 0 the bedtime screen is shown (the pet sleeps). A grown-up, behind the gate, can add `EXTRA_TIME_MINUTES` = +10 min (resets at midnight); the share sheet opens first and the minutes come however it is closed. The share sheet opens 450 ms after the gate (`SHARE_AFTER_GATE_MS`) so the gate's modal has closed on iOS.
+
+## Narration (`domain/learning/narration.ts`, ADR 0011)
+
+| Knob | Value | Meaning |
+| --- | --- | --- |
+| `NARRATION_TUNING.letterGapMs` | 160 | Pause between two letters when the 🐢 spells a word |
+| `NARRATION_TUNING.wordGapMs` | 380 | Pause after the last letter, before the whole word |
+| `fallbackBaseMs` / `fallbackPerCharMs` | 1100 / 120 | Safety net per spelled step, ÷ speech rate, if TTS never reports the end |
+
+Letters are spoken at the 🐢 rate (`SLOW_REPLAY_RATE` on top of the parent's voice speed); a letter tapped in the bank is said at the normal rate.
 
 ## Parental gate (`domain/parental/gate.ts`)
 

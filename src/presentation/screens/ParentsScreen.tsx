@@ -16,7 +16,6 @@ import { MAX_PROFILES } from '@/domain/profiles/profiles';
 import {
   deletePostcardAtom,
   downloadOfflineModelAtom,
-  grantExtraTimeAtom,
   refreshRecognitionAtom,
   resetGameAtom,
   tapFeedbackAtom,
@@ -36,6 +35,7 @@ import { EggPortrait, PetPortrait } from '../art/PetPortrait';
 
 import { NumberPad, SectionTitle } from '../components/game';
 import { AppText, BigButton, Card, ProgressBar, Screen, TopBar } from '../components/ui';
+import { useShareForTime } from '../hooks/use-share-for-time';
 import { useT } from '../i18n/use-t';
 import { colors, radii, spacing } from '../theme/tokens';
 
@@ -137,7 +137,7 @@ function Dashboard() {
   const progress = useAtomValue(progressAtom);
   const content = useAtomValue(contentAtom);
   const update = useSetAtom(updateSettingsAtom);
-  const extraTime = useSetAtom(grantExtraTimeAtom);
+  const shareForTime = useShareForTime();
   const reset = useSetAtom(resetGameAtom);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [extraGiven, setExtraGiven] = useState(false);
@@ -220,21 +220,18 @@ function Dashboard() {
                 onPress={() => update({ dailyLimitMinutes: minutes })}
               />
             ))}
-            <Choice label={t('noLimit')} selected={settings.dailyLimitMinutes === null} onPress={() => update({ dailyLimitMinutes: null })} />
           </View>
-          {settings.dailyLimitMinutes !== null ? (
-            <BigButton
-              label={extraGiven ? t('extraTimeGiven') : t('extraTime')}
-              icon="⏱️"
-              tone="sky"
-              compact
-              onPress={() => {
-                extraTime(EXTRA_TIME_MINUTES);
-                setExtraGiven(true);
-              }}
-              testID="extra-time"
-            />
-          ) : null}
+          {/* There is no "no limit" (ADR 0012); more time today comes after the share sheet. */}
+          <BigButton
+            label={extraGiven ? t('extraTimeGiven') : t('shareForTime', { n: EXTRA_TIME_MINUTES })}
+            icon="📤"
+            tone="sky"
+            compact
+            onPress={() => {
+              void shareForTime({ afterGate: false }).then(() => setExtraGiven(true));
+            }}
+            testID="extra-time"
+          />
         </Card>
 
         <SectionTitle>{t('profiles')}</SectionTitle>

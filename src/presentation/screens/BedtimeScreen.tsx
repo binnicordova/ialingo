@@ -1,11 +1,14 @@
 import { router } from 'expo-router';
 import { useAtomValue } from 'jotai';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { EXTRA_TIME_MINUTES } from '@/domain/wellbeing/screen-time';
 import { activePetAccessoryAtom, activePetAtom, screenTimeAtom } from '@/state/selectors';
 
+import { ParentGateModal } from '../components/ParentGateModal';
 import { AppText, BigButton, Screen } from '../components/ui';
+import { useShareForTime } from '../hooks/use-share-for-time';
 import { useSpeak } from '../hooks/use-speak';
 import { useT } from '../i18n/use-t';
 import { PetStage3D } from '../three/PetStage3D';
@@ -15,13 +18,18 @@ const NIGHT = '#2B2D5C';
 
 /**
  * The daily limit is reached: the pet falls asleep. A calm, story-based stop
- * instead of an alarm. Only a grown-up (behind the gate) can add time.
+ * instead of an alarm. Only a grown-up can add time, behind the parental
+ * gate, and sharing iaLingo with another family comes first (ADR 0012): the
+ * share sheet opens, then the minutes are added however it was closed.
  */
 export function BedtimeScreen() {
   const { t } = useT();
   const pet = useAtomValue(activePetAtom);
   const { limitReached } = useAtomValue(screenTimeAtom);
   const { english } = useSpeak();
+  const shareForTime = useShareForTime();
+  const [gate, setGate] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => english('Good night! See you tomorrow!'), 600);
@@ -33,6 +41,15 @@ export function BedtimeScreen() {
   }, [limitReached]);
 
   const accessory = useAtomValue(activePetAccessoryAtom);
+
+  const shareThenPlay = async () => {
+    setGate(false);
+    setSharing(true);
+    await shareForTime({ afterGate: true });
+    // The pet wakes up and the child goes back home (the effect above).
+    english(`Yay! ${EXTRA_TIME_MINUTES} more minutes!`);
+    setSharing(false);
+  };
 
   return (
     <Screen background={NIGHT}>
@@ -55,11 +72,22 @@ export function BedtimeScreen() {
         <AppText variant="body" center color="#D6D8FF">
           {t('bedtimeBody')}
         </AppText>
-        <AppText variant="small" center color="#AEB2F0">
-          {t('askGrownup')}
-        </AppText>
-        <BigButton label={t('parents')} icon="🔒" tone="neutral" compact onPress={() => router.push('/parents')} testID="bedtime-parents" />
+        <View style={styles.grownups}>
+          <AppText variant="small" center color="#AEB2F0">
+            {t('bedtimeShareHint', { n: EXTRA_TIME_MINUTES })}
+          </AppText>
+          <BigButton
+            label={t('shareForTime', { n: EXTRA_TIME_MINUTES })}
+            icon="📤"
+            tone="sky"
+            disabled={sharing}
+            onPress={() => setGate(true)}
+            testID="bedtime-share"
+          />
+          <BigButton label={t('parents')} icon="🔒" tone="neutral" compact onPress={() => router.push('/parents')} testID="bedtime-parents" />
+        </View>
       </View>
+      <ParentGateModal visible={gate} onPass={() => void shareThenPlay()} onCancel={() => setGate(false)} />
     </Screen>
   );
 }
@@ -67,4 +95,5 @@ export function BedtimeScreen() {
 const styles = StyleSheet.create({
   stage: { flex: 1, marginHorizontal: spacing.lg, borderRadius: radii.xl },
   text: { padding: spacing.xl, gap: spacing.md },
+  grownups: { gap: spacing.sm, marginTop: spacing.xs },
 });

@@ -15,8 +15,10 @@ import { EmojiArt } from '../art/EmojiArt';
 import { SpeakerButton, Tile, type TileState } from '../components/game';
 import { AppText, BigButton, Card } from '../components/ui';
 import { useExerciseIntro } from '../hooks/use-exercise-intro';
+import { useSpeak } from '../hooks/use-speak';
 import { useT } from '../i18n/use-t';
 import { colors, radii, spacing } from '../theme/tokens';
+import { Instruction } from './Instruction';
 
 interface Props {
   readonly exercise: Exercise;
@@ -148,7 +150,7 @@ export function SongView({ exercise, onAnswer, introduce, guide, locked }: Props
   useEffect(() => {
     start.current = startSong;
   });
-  useExerciseIntro(exercise.id, introduce, t('instrSong'), guide, () => start.current(), 400);
+  useExerciseIntro(exercise.id, introduce, 'instrSong', guide, () => start.current(), 400);
   useEffect(
     () => () => {
       generation.current += 1;
@@ -239,6 +241,7 @@ export function LyricGapView({ exercise, onAnswer, locked, introduce, guide }: P
   const { t } = useT();
   const content = useAtomValue(contentAtom);
   const speak = useSetAtom(speakAtom);
+  const { english } = useSpeak();
   const [chosen, setChosen] = useState<string | null>(null);
   const ex = exercise.kind === 'lyric-gap' ? exercise : null;
   const line = ex ? content.song(ex.songId)?.lines[ex.lineIndex] : undefined;
@@ -251,14 +254,12 @@ export function LyricGapView({ exercise, onAnswer, locked, introduce, guide }: P
   const singIt = () => {
     if (line) speak({ text: line.en, language: 'target', voice: singingVoice(guide) });
   };
-  useExerciseIntro(exercise.id, introduce, t('instrLyricGap'), guide, singIt);
+  useExerciseIntro(exercise.id, introduce, 'instrLyricGap', guide, singIt);
 
   if (!ex || !line || !gapped) return null;
   return (
     <View style={styles.center}>
-      <AppText variant="heading" center style={styles.instruction}>
-        {t('instrLyricGap')}
-      </AppText>
+      <Instruction k="instrLyricGap" guide={guide} />
       <Animated.View entering={FadeInDown.springify()} style={styles.stretch}>
         <Card style={styles.gapCard}>
           {/* The line's picture would give the answer away, so it shows once answered. */}
@@ -293,6 +294,7 @@ export function LyricGapView({ exercise, onAnswer, locked, introduce, guide }: P
               locked
                 ? undefined
                 : () => {
+                    english(option.en);
                     setChosen(option.id);
                     onAnswer({ kind: 'pick', optionId: option.id });
                   }
@@ -306,7 +308,6 @@ export function LyricGapView({ exercise, onAnswer, locked, introduce, guide }: P
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', gap: spacing.lg, paddingHorizontal: spacing.lg },
-  instruction: { marginTop: spacing.sm },
   stretch: { alignSelf: 'stretch' },
   lines: { alignSelf: 'stretch', gap: spacing.sm },
   line: {

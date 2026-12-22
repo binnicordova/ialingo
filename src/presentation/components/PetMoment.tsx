@@ -11,6 +11,7 @@ import { activePetAccessoryAtom, activePetAtom } from '@/state/selectors';
 import { CharacterAvatar } from '../art/CharacterAvatar';
 import { useCalm } from '../hooks/use-calm';
 import { useSpeak } from '../hooks/use-speak';
+import { translate } from '../i18n/strings';
 import { useT } from '../i18n/use-t';
 import { momentSky } from '../three/moment-scene';
 import { MomentStage3D } from '../three/MomentStage3D';
@@ -41,7 +42,7 @@ export function PetMoment({
   const pet = useAtomValue(activePetAtom);
   const accessory = useAtomValue(activePetAccessoryAtom);
   const calm = useCalm();
-  const { characterEnglish, native, stop } = useSpeak();
+  const { characterEnglish, stop } = useSpeak();
   const done = useRef(false);
   const fade = useSharedValue(1);
   const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -70,13 +71,13 @@ export function PetMoment({
 
   useEffect(() => {
     AccessibilityInfo.announceForAccessibility(`${title}. ${subtitle}`);
-    // Cheers say the number in English (a free listening moment); retries are explained in the child's language.
+    // English, the app's voice (ADR 0011): the number in a row, or the second-try explanation.
     if (cheer) characterEnglish(`${count} in a row!`, guide);
-    else native(`${title} ${subtitle}`, guide);
+    else characterEnglish(`${translate('en', 'secondTryTitle')} ${translate('en', 'secondTryBody')}`, guide);
     if (!cheer) return;
     const timer = setTimeout(finish, LESSON_FEEL.inARowMomentSeconds * 1000);
     return () => clearTimeout(timer);
-  }, [cheer, count, title, subtitle, guide, characterEnglish, native, finish]);
+  }, [cheer, count, title, subtitle, guide, characterEnglish, finish]);
 
   return (
     <Animated.View

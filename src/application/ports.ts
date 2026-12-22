@@ -20,10 +20,21 @@ export interface SpeakOptions {
   readonly language: string;
   readonly pitch?: number;
   readonly rate?: number;
+  /**
+   * Play after whatever is speaking now instead of cutting it off. Used for
+   * feedback that follows a narrated tap ("cat", then "Great job!").
+   */
+  readonly queue?: boolean;
+  /** The text was spoken to the end (or the engine failed): chains may go on. */
   readonly onDone?: () => void;
+  /** Cut off by `stop()` or by a newer, non-queued `speak()`: chains must stop. */
+  readonly onStopped?: () => void;
 }
 
-/** On-device text-to-speech. */
+/**
+ * On-device text-to-speech. A new `speak()` interrupts the current one unless
+ * it is queued; exactly one of `onDone` and `onStopped` is called per text.
+ */
 export interface SpeechService {
   speak(text: string, options: SpeakOptions): void;
   stop(): void;

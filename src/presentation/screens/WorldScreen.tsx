@@ -19,7 +19,7 @@ import { colors, radii, shadow, spacing, tint } from '../theme/tokens';
 
 /** One world: the guide's welcome, the lesson path, and a word gallery to explore. */
 export function WorldScreen({ worldId }: { worldId: string }) {
-  const { t, l } = useT();
+  const { t, l, locale } = useT();
   const content = useAtomValue(contentAtom);
   const berries = useAtomValue(berriesAtom);
   const unitAtom = useMemo(() => journeyUnitFor(worldId), [worldId]);
@@ -27,8 +27,9 @@ export function WorldScreen({ worldId }: { worldId: string }) {
   const { lessons, mascot } = usePathLessons(unit);
   const pet = useAtomValue(activePetAtom);
   const [openId, setOpenId] = useState<string | null>(null);
-  const { native, english } = useSpeak();
+  const { characterEnglish, english } = useSpeak();
   const [talking, setTalking] = useState(false);
+  const stopTalking = useCallback(() => setTalking(false), []);
   const scrollRef = useRef<ScrollViewInstance>(null);
   const pathTop = useRef(0);
   const scrolled = useRef(false);
@@ -47,10 +48,10 @@ export function WorldScreen({ worldId }: { worldId: string }) {
     if (!guide) return;
     const timer = setTimeout(() => {
       setTalking(true);
-      native(l(guide.greeting), guide, () => setTalking(false));
+      characterEnglish(guide.greeting.en, guide, stopTalking, stopTalking);
     }, 350);
     return () => clearTimeout(timer);
-  }, [guide, native, l]);
+  }, [guide, characterEnglish, stopTalking]);
 
   if (!world) return <Screen>{null}</Screen>;
 
@@ -65,7 +66,7 @@ export function WorldScreen({ worldId }: { worldId: string }) {
             accessibilityLabel={guide.name}
             onPress={() => {
               setTalking(true);
-              native(l(guide.greeting), guide, () => setTalking(false));
+              characterEnglish(guide.greeting.en, guide, stopTalking, stopTalking);
             }}
           >
             <CharacterAvatar look={guide.look} size={110} talking={talking} />
@@ -73,7 +74,13 @@ export function WorldScreen({ worldId }: { worldId: string }) {
               <AppText variant="small" color={colors.inkSoft}>
                 {guide.name}
               </AppText>
-              <AppText variant="body">{l(guide.greeting)}</AppText>
+              {/* The guide speaks English; the child's language is written under it. */}
+              <AppText variant="body">{guide.greeting.en}</AppText>
+              {locale !== 'en' ? (
+                <AppText variant="small" color={colors.inkSoft}>
+                  {l(guide.greeting)}
+                </AppText>
+              ) : null}
             </SpeechBubble>
           </Pressable>
         ) : null}

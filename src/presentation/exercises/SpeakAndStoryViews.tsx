@@ -31,6 +31,7 @@ import { useExerciseIntro } from '../hooks/use-exercise-intro';
 import { useSpeak } from '../hooks/use-speak';
 import { useT } from '../i18n/use-t';
 import { colors, radii, shade, spacing } from '../theme/tokens';
+import { Instruction } from './Instruction';
 
 interface Props {
   readonly exercise: Exercise;
@@ -73,7 +74,7 @@ export function SpeakView({ exercise, locked, onAnswer, introduce, guide }: Prop
   const text = target?.en ?? '';
   const isSentence = exercise.kind === 'speak-sentence';
 
-  useExerciseIntro(exercise.id, introduce, isSentence ? t('instrSpeakSentence') : t('instrSpeak'), guide, () => {
+  useExerciseIntro(exercise.id, introduce, isSentence ? 'instrSpeakSentence' : 'instrSpeak', guide, () => {
     if (text) english(text);
   });
 
@@ -126,19 +127,25 @@ export function SpeakView({ exercise, locked, onAnswer, introduce, guide }: Prop
 
   return (
     <View style={styles.center}>
-      <AppText variant="heading" center style={styles.instruction}>
-        {isSentence ? t('instrSpeakSentence') : t('instrSpeak')}
-      </AppText>
+      <Instruction k={isSentence ? 'instrSpeakSentence' : 'instrSpeak'} guide={guide} />
       <Animated.View entering={FadeInDown.springify()} style={styles.stretch}>
-        <Card style={styles.targetCard}>
-          <EmojiArt emoji={target.emoji} size={isSentence ? 88 : 116} />
-          <AppText variant={isSentence ? 'title' : 'hero'} center color={colors.primary}>
-            {text}
-          </AppText>
-          <AppText variant="body" center color={colors.inkSoft}>
-            {l(target.meaning)}
-          </AppText>
-        </Card>
+        <Pressable
+          testID="speak-target"
+          accessibilityRole="button"
+          accessibilityLabel={text}
+          disabled={phase === 'listening'}
+          onPress={() => english(text)}
+        >
+          <Card style={styles.targetCard}>
+            <EmojiArt emoji={target.emoji} size={isSentence ? 88 : 116} />
+            <AppText variant={isSentence ? 'title' : 'hero'} center color={colors.primary}>
+              {text}
+            </AppText>
+            <AppText variant="body" center color={colors.inkSoft}>
+              {l(target.meaning)}
+            </AppText>
+          </Card>
+        </Pressable>
       </Animated.View>
 
       {phase === 'asking' ? (
@@ -255,18 +262,33 @@ function MicButton({ listening, disabled, onPress, label }: { listening: boolean
 
 /* ----------------------------------------------------------- Story page */
 
+/** A word as it is spoken: without the punctuation stuck to it. */
+function bareWord(token: string): string {
+  return token.replace(/[.,!?;:"“”«»()¡¿…]/g, '');
+}
+
 export function StoryPageView({ exercise, onAnswer, introduce, guide, locked }: Props) {
   const { t } = useT();
   const locale = useAtomValue(localeAtom);
   const content = useAtomValue(contentAtom);
-  const { characterEnglish } = useSpeak();
+  const { characterEnglish, english } = useSpeak();
+  const [tappedWord, setTappedWord] = useState<number | null>(null);
   const story = exercise.kind === 'story-page' ? content.story(exercise.storyId) : undefined;
   const index = exercise.kind === 'story-page' ? exercise.lineIndex : 0;
   const line = story?.lines[index];
 
-  useExerciseIntro(exercise.id, introduce, t('instrStory'), guide, () => {
+  useExerciseIntro(exercise.id, introduce, 'instrStory', guide, () => {
     if (line) characterEnglish(line.en, guide);
   });
+
+  /** Any word of the page says itself when tapped, and lights up while it does. */
+  const sayWord = (token: string, i: number) => {
+    const word = bareWord(token);
+    if (!word) return;
+    setTappedWord(i);
+    const clear = () => setTappedWord((current) => (current === i ? null : current));
+    english(word, clear, clear);
+  };
 
   if (!story || !line) return null;
   return (
@@ -281,9 +303,27 @@ export function StoryPageView({ exercise, onAnswer, introduce, guide, locked }: 
       </AppText>
       <Animated.View key={exercise.id} entering={FadeInDown.springify()} style={styles.stretch}>
         <Card style={styles.page}>
-          <EmojiArt emoji={line.emoji} size={132} />
+          <Pressable
+            testID="story-picture"
+            accessibilityRole="button"
+            accessibilityLabel={t('readAgain')}
+            onPress={() => characterEnglish(line.en, guide)}
+          >
+            <EmojiArt emoji={line.emoji} size={132} />
+          </Pressable>
           <AppText variant="title" center>
-            {line.en}
+            {line.en.split(/\s+/).filter(Boolean).map((token, i, all) => (
+              <Text
+                key={`${exercise.id}-${i}`}
+                testID={`story-word-${i}`}
+                accessibilityRole="button"
+                onPress={() => sayWord(token, i)}
+                style={tappedWord === i ? styles.wordLit : undefined}
+              >
+                {token}
+                {i < all.length - 1 ? ' ' : ''}
+              </Text>
+            ))}
           </AppText>
           <AppText variant="body" center color={colors.inkSoft}>
             {localize(line.meaning, locale)}
@@ -300,7 +340,6 @@ export function StoryPageView({ exercise, onAnswer, introduce, guide, locked }: 
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', gap: spacing.lg, paddingHorizontal: spacing.lg },
-  instruction: { marginTop: spacing.sm },
   stretch: { alignSelf: 'stretch' },
   targetCard: { alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.xl },
   micArea: { alignItems: 'center', gap: spacing.md, alignSelf: 'stretch' },
@@ -314,4 +353,5 @@ const styles = StyleSheet.create({
   attemptUsed: { backgroundColor: colors.orange },
   permission: { alignItems: 'stretch', gap: spacing.sm, borderRadius: radii.xl },
   page: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl, minHeight: 260, justifyContent: 'center' },
+  wordLit: { color: colors.primary, textDecorationLine: 'underline' },
 });
