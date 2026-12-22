@@ -10,6 +10,8 @@
  * "Who's playing?", and bedtime. v1.2: a sing-along lesson, daily quests and
  * the chest, the Word Gym, the sticker album, and the Play Park games.
  * v1.3: I Spy, Odd One Out, a new world, and any UI language (QA_LANG).
+ * v1.5: the English instruction with its tap-to-hear helper, and bedtime's
+ * share-then-more-time button.
  *
  * Usage: start `npx expo start --web --port 8081`, then
  *   node scripts/qa-walkthrough.cjs [outDir] [scale]
@@ -426,7 +428,9 @@ const [VIEW_W, VIEW_H] = (process.env.QA_VIEWPORT || '390x844').split('x').map(N
     const raw = localStorage.getItem('ialingo.save.v1');
     if (!raw) return;
     const save = JSON.parse(raw);
-    save.screenTime.secondsUsed = 60 * 60 * 5;
+    // Just past the limit, so one "share & add 10 min" wakes the pet up again.
+    save.screenTime.secondsUsed = save.settings.dailyLimitMinutes * 60 + 15;
+    save.screenTime.bonusMinutes = 0;
     localStorage.setItem('ialingo.save.v1', JSON.stringify(save));
   });
   await page.goto(`${BASE}/`, { waitUntil: 'networkidle' });
@@ -437,6 +441,15 @@ const [VIEW_W, VIEW_H] = (process.env.QA_VIEWPORT || '390x844').split('x').map(N
   }
   await wait(2500);
   await shot('bedtime');
+
+  // 8. v1.5: share before more time (ADR 0012). The web has no share sheet, so the minutes come straight after the gate.
+  await byId('bedtime-share').click();
+  await wait(600);
+  await shot('bedtime-share-gate');
+  await solveGate();
+  await wait(2500);
+  await shot('after-extra-time');
+  if (await visible('[data-testid="bedtime-share"]')) problems.push('bedtime: still asleep after share & add time');
 
   console.log('--- problems ---');
   console.log(problems.length ? problems.slice(0, 30).join('\n') : 'none');

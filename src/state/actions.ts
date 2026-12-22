@@ -144,22 +144,32 @@ export interface SpeakRequest {
   readonly voice?: { readonly pitch: number; readonly rate: number };
   /** The "turtle" replay: noticeably slower than the child's usual speed. */
   readonly slow?: boolean;
+  /** Play after the current speech (feedback after a narrated tap). */
+  readonly queue?: boolean;
+  /** Spoken to the end. */
   readonly onDone?: () => void;
+  /** Cut off by another speech or by stop(). */
+  readonly onStopped?: () => void;
 }
 
 /** Rate factor of the slow replay (on top of the parent's voice speed). */
 export const SLOW_REPLAY_RATE = 0.62;
 
+/** Speech rate for the parent's voice-speed setting. */
+export const VOICE_SPEED_FACTOR: Readonly<Record<Settings['voiceSpeed'], number>> = { slow: 0.7, normal: 0.92 };
+
 /** Speaks text with the right language, character voice and speed setting. */
 export const speakAtom = atom(null, (get, _set, request: SpeakRequest) => {
   const { settings } = get(gameStateAtom);
-  const speedFactor = settings.voiceSpeed === 'slow' ? 0.7 : 0.92;
+  const speedFactor = VOICE_SPEED_FACTOR[settings.voiceSpeed];
   get(servicesAtom).speech.speak(request.text, {
     language:
       request.language === 'target' ? TARGET_LANGUAGE_TAG : SPEECH_LANGUAGE_TAG[settings.uiLocale],
     pitch: request.voice?.pitch ?? 1,
     rate: (request.voice?.rate ?? 1) * speedFactor * (request.slow ? SLOW_REPLAY_RATE : 1),
+    queue: request.queue,
     onDone: request.onDone,
+    onStopped: request.onStopped,
   });
 });
 

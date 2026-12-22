@@ -137,7 +137,7 @@ function BubblePop() {
   const gamesToday = useAtomValue(gamesTodayAtom);
   const sfx = useSetAtom(playSfxAtom);
   const haptic = useSetAtom(hapticAtom);
-  const { english } = useSpeak();
+  const { english, englishAfter } = useSpeak();
   const after = useTimers();
   const finish = useFinishGame('bubble-pop');
   // The board is fixed when the game starts, so re-renders never reshuffle it.
@@ -164,6 +164,9 @@ function BubblePop() {
 
   const tap = (wordId: string) => {
     if (game.popped || game.missed.includes(wordId)) return;
+    // Every bubble says its word when touched (ADR 0011).
+    const touched = content.word(wordId);
+    if (touched) english(touched.en);
     if (wordId === round.targetId) {
       sfx('pop');
       haptic('success');
@@ -183,7 +186,8 @@ function BubblePop() {
       sfx('wrong');
       haptic('warning');
       setGame({ ...game, missed: [...game.missed, wordId] });
-      after(350, () => english(target.en));
+      // Then the word to find again, after the one just touched.
+      englishAfter(target.en);
     }
   };
 
@@ -310,10 +314,11 @@ function MemoryMatch() {
     if (flipped.result === 'ignored') return;
     const word = content.word(card.wordId);
     setGame({ ...game, board: flipped.board });
+    // Every card says its word as it turns over, the picture's and the word's alike.
+    if (word) english(word.en);
     if (flipped.result === 'match') {
       sfx('correct');
       haptic('success');
-      if (word) english(word.en);
       if (isBoardSolved(flipped.board)) {
         const solved = flipped.board;
         after(700, () => {
@@ -324,7 +329,6 @@ function MemoryMatch() {
       return;
     }
     sfx('tap');
-    if (card.face === 'word' && word) english(word.en);
     if (flipped.result === 'mismatch') {
       const open = flipped.board.open.join('|');
       // Turn a missed pair back over, unless the child already flipped another card.
@@ -409,7 +413,7 @@ function ISpy() {
   const gamesToday = useAtomValue(gamesTodayAtom);
   const sfx = useSetAtom(playSfxAtom);
   const haptic = useSetAtom(hapticAtom);
-  const { english } = useSpeak();
+  const { english, englishAfter } = useSpeak();
   const after = useTimers();
   const finish = useFinishGame('i-spy');
   const [game, setGame] = useState(() => newSpyGame(0, words, `spy|${today}|${gamesToday}|0`));
@@ -435,6 +439,8 @@ function ISpy() {
 
   const tap = (item: SpyItem) => {
     if (game.found.includes(item.wordId) || game.missed.includes(item.wordId)) return;
+    const touched = content.word(item.wordId);
+    if (touched) english(touched.en);
     if (item.wordId === target.id) {
       sfx('correct');
       haptic('success');
@@ -453,7 +459,7 @@ function ISpy() {
       sfx('wrong');
       haptic('warning');
       setGame({ ...game, missed: [...game.missed, item.wordId] });
-      after(350, () => english(target.en));
+      englishAfter(target.en);
     }
   };
 

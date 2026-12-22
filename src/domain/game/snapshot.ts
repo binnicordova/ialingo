@@ -4,6 +4,7 @@ import type { OwnedPet } from '../pets/pet';
 import { isQuestKind, QUEST_DEFINITIONS, type QuestKind } from '../quests/quests';
 import { isDayKey, type DayKey } from '../shared/day';
 import { isLocale, type Locale } from '../shared/locale';
+import { normalizeDailyLimit } from '../wellbeing/screen-time';
 import {
   createInitialGameState,
   CURRENT_SCHEMA_VERSION,
@@ -66,14 +67,15 @@ export function restoreGameState(raw: unknown, today: DayKey, locale: Locale): G
 
   const base = createInitialGameState(today, locale);
   const settingsRaw = record(data.settings);
-  const limit = settingsRaw.dailyLimitMinutes;
   const settings: Settings = {
     uiLocale: isLocale(settingsRaw.uiLocale) ? settingsRaw.uiLocale : base.settings.uiLocale,
     voiceSpeed: settingsRaw.voiceSpeed === 'slow' ? 'slow' : 'normal',
     soundEffects: bool(settingsRaw.soundEffects, base.settings.soundEffects),
     haptics: bool(settingsRaw.haptics, base.settings.haptics),
     dailyLimitMinutes:
-      limit === null ? null : num(limit, base.settings.dailyLimitMinutes ?? 30, 1),
+      settingsRaw.dailyLimitMinutes === undefined
+        ? base.settings.dailyLimitMinutes
+        : normalizeDailyLimit(settingsRaw.dailyLimitMinutes),
     speaking: settingsRaw.speaking === 'self-check' ? 'self-check' : 'recognition',
     allowOnlineRecognition: bool(settingsRaw.allowOnlineRecognition, false),
     voiceDiary: bool(settingsRaw.voiceDiary, false),

@@ -56,6 +56,7 @@ import type { Locale } from '@/domain/shared/locale';
 import {
   addUsage,
   grantExtraTime as grantExtraTimeOnScreen,
+  normalizeDailyLimit,
   rollOverDay,
 } from '@/domain/wellbeing/screen-time';
 
@@ -444,7 +445,13 @@ export function grantExtraTime(
 }
 
 export function updateSettings(state: GameState, input: Partial<Settings>): CommandResult {
-  const next: GameState = { ...state, settings: { ...state.settings, ...input } };
+  const merged: Settings = { ...state.settings, ...input };
+  // Always a real limit within the parent's options (ADR 0012).
+  const settings: Settings =
+    input.dailyLimitMinutes === undefined
+      ? merged
+      : { ...merged, dailyLimitMinutes: normalizeDailyLimit(input.dailyLimitMinutes) };
+  const next: GameState = { ...state, settings };
   // Turning the voice diary off deletes every recording (privacy by default).
   if (input.voiceDiary === false && state.voiceDiary.length > 0) {
     return {

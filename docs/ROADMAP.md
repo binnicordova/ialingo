@@ -37,6 +37,13 @@ Ordered by impact on the goals from the impact analysis: real speaking practice,
 - **Accessibility fix for web:** disabled, selected and checked states now reach the browser (react-native-web ignores `accessibilityState`).
 - **Pronunciation:** French-speaker accents (h-dropping, th → z, s or f) are covered by tests.
 
+## ✅ v1.5 (over-the-air update): an English voice, narrated taps, share for more time
+
+- **English voice:** fixed Android reading English with the device language's voice (expo-speech rejected `en-US`); the best installed iOS voice; instructions, greetings and moments spoken in English, with the child's language as a tap-to-hear helper. ADR 0011.
+- **Every tap narrated:** pictures, word and sentence tiles, letters (by their English name), yes/no, story words and all Play Park games say what was touched; the spelling 🐢 spells the word letter by letter with the letters lit up; feedback waits for the tapped word.
+- **Bedtime:** "Share & add 10 min" behind the parental gate (the share sheet comes first; sharing is never required), and no more "No limit" in the settings. ADR 0012.
+- JavaScript only: published with EAS Update to the existing runtime.
+
 ## Next
 
 1. **Device QA:** run the store build on low-end Android and older iPhones; tune pronunciation thresholds and chant timing with real children's speech (English learners from Spanish, Portuguese and French homes); profile the 3D pet room (target 60 fps).

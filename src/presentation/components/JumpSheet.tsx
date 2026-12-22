@@ -14,6 +14,7 @@ import { EmojiArt } from '../art/EmojiArt';
 import { PetPortrait } from '../art/PetPortrait';
 import { useCalm } from '../hooks/use-calm';
 import { useSpeak } from '../hooks/use-speak';
+import { translate } from '../i18n/strings';
 import { useT } from '../i18n/use-t';
 import { colors, radii, spacing, tint } from '../theme/tokens';
 import { SpeechBubble } from './game';
@@ -25,7 +26,7 @@ const PASS_OUT_OF_FIVE = Math.round(JUMP_TUNING.passAccuracy * 5);
 /**
  * "Jump to {world}?": the full-screen offer behind a locked world's first
  * node. It names the worlds the challenge covers, shows the world's pet as the
- * goal, and reads itself aloud in the child's language. Nothing is lost by
+ * goal, and reads itself aloud in English. Nothing is lost by
  * saying "Not now" or by not passing.
  */
 export function JumpSheet({ unit, onClose }: { unit: JourneyUnit; onClose: () => void }) {
@@ -34,7 +35,7 @@ export function JumpSheet({ unit, onClose }: { unit: JourneyUnit; onClose: () =>
   const calm = useCalm();
   const content = useAtomValue(contentAtom);
   const progress = useAtomValue(progressAtom);
-  const { native, stop } = useSpeak();
+  const { characterEnglish, stop } = useSpeak();
   const { world } = unit;
   const species = content.species(world.rewardSpeciesId);
   const guide = content.character(world.guideId);
@@ -42,10 +43,15 @@ export function JumpSheet({ unit, onClose }: { unit: JourneyUnit; onClose: () =>
   const title = t('jumpTitle', { world: l(world.title) });
   const body = t('jumpBody', { worlds: skipped.map((w) => l(w.title)).join(', '), right: PASS_OUT_OF_FIVE });
 
+  // Read aloud in English, the app's voice (ADR 0011); the screen shows the child's language.
+  const spoken = `${translate('en', 'jumpTitle', { world: world.title.en })} ${translate('en', 'jumpBody', {
+    worlds: skipped.map((w) => w.title.en).join(', '),
+    right: PASS_OUT_OF_FIVE,
+  })}`;
   useEffect(() => {
-    native(`${title} ${body}`, guide);
+    characterEnglish(spoken, guide);
     return () => stop();
-  }, [native, stop, title, body, guide]);
+  }, [characterEnglish, stop, spoken, guide]);
 
   return (
     <Modal visible transparent={false} animationType={calm ? 'fade' : 'slide'} onRequestClose={onClose} statusBarTranslucent>

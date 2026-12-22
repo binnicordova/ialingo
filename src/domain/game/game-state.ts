@@ -29,8 +29,8 @@ export interface Settings {
   readonly voiceSpeed: VoiceSpeed;
   readonly soundEffects: boolean;
   readonly haptics: boolean;
-  /** Minutes of play per day, or null for no limit. */
-  readonly dailyLimitMinutes: number | null;
+  /** Minutes of play per day (always set: there is no "no limit", ADR 0012). */
+  readonly dailyLimitMinutes: number;
   readonly speaking: SpeakingMode;
   /**
    * Parent consent to use the OS vendor's online recognizer when on-device

@@ -1,6 +1,6 @@
 # Privacy by design
 
-iaLingo is meant to be used by a child **without an adult in the learning loop**. The only adult touchpoints are optional: settings, the time limit, the voice diary, profiles and certificates, all behind the parental gate. That makes privacy a product requirement, not a legal afterthought.
+iaLingo is meant to be used by a child **without an adult in the learning loop**. The only adult touchpoints are optional: settings, the time limit (and extra time, which opens the share sheet first), the voice diary, profiles and certificates, all behind the parental gate. That makes privacy a product requirement, not a legal afterthought.
 
 ## What the app does not do
 
@@ -42,13 +42,13 @@ Per child profile, one JSON document in AsyncStorage (`ialingo.save.v1`, `ialing
 
 Only calendar days are stored, never timestamps or locations. Voice diary retention: the first 2 postcards (the "before") and the 10 most recent are kept, and older ones in between are deleted automatically. **Delete all progress** or deleting a profile wipes that child's data and recordings.
 
-Text-to-speech uses the operating system's voice engine. On some Android devices the system TTS engine may use a network voice; that is a device setting outside the app.
+Text-to-speech uses the operating system's voice engine. On iOS the app picks the best voice already installed for each language; on Android it uses the engine's default voice for the language (it never selects a network voice by name). On some Android devices the system TTS engine may use a network voice by default; that is a device setting outside the app.
 
 ## Permissions
 
 - **Requested:** microphone (speaking practice, voice diary) and, on iOS, speech recognition.
 - **Blocked** in `app.json`: fine and coarse location, external storage read/write.
-- Sharing (certificates, postcards) uses the system share sheet and only runs after the parental gate or in the parent area.
+- Sharing (certificates, postcards, and the app's store links before extra play time, ADR 0012) uses the system share sheet and only runs after the parental gate or in the parent area. The shared message about the app holds no data about the child, and the app sends nothing itself: the grown-up picks the destination in the system sheet.
 - Store answers built from this page: `store/privacy-policy.md` (parent-facing, en/es/pt/fr), Apple App Privacy "Data Not Collected", and `store/google-play/data-safety.md`.
 
 ## Mapping to regulations (orientation, not legal advice)
